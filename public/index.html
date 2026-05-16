@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Sistema profissional de maturação de chips para WhatsApp">
+    <title>ZapMature - Maturação de Chips WhatsApp</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="/css/styles.css">
+
+    <!-- Socket.IO -->
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <div class="logo">
+                    <span class="logo-icon">🌱</span>
+                    <span>ZapMature</span>
+                </div>
+                <div class="header-actions">
+                    <button class="btn btn-secondary" onclick="app.refreshSessions()">
+                        <span>🔄</span>
+                        <span>Atualizar</span>
+                    </button>
+                    <button class="btn btn-primary" onclick="app.openNewSessionModal()">
+                        <span>➕</span>
+                        <span>Nova Sessão</span>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Stats Cards -->
+            <div class="grid grid-cols-4 mb-xl">
+                <div class="glass-card">
+                    <div class="flex items-center gap-md">
+                        <div style="font-size: 2.5rem;">📱</div>
+                        <div>
+                            <div class="text-tertiary" style="font-size: 0.875rem;">Total de Sessões</div>
+                            <div style="font-size: 2rem; font-weight: 700;" id="stat-total-sessions">0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-card">
+                    <div class="flex items-center gap-md">
+                        <div style="font-size: 2.5rem;">✅</div>
+                        <div>
+                            <div class="text-tertiary" style="font-size: 0.875rem;">Conectadas</div>
+                            <div style="font-size: 2rem; font-weight: 700; color: var(--success);" id="stat-connected">0
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-card">
+                    <div class="flex items-center gap-md">
+                        <div style="font-size: 2.5rem;">🔄</div>
+                        <div>
+                            <div class="text-tertiary" style="font-size: 0.875rem;">Em Maturação</div>
+                            <div style="font-size: 2rem; font-weight: 700; color: var(--secondary);" id="stat-maturing">
+                                0</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="glass-card">
+                    <div class="flex items-center gap-md">
+                        <div style="font-size: 2.5rem;">💬</div>
+                        <div>
+                            <div class="text-tertiary" style="font-size: 0.875rem;">Mensagens Hoje</div>
+                            <div style="font-size: 2rem; font-weight: 700; color: var(--info);" id="stat-messages">0
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sessions Grid -->
+            <div class="glass-card">
+                <div class="card-header">
+                    <h2 class="card-title">📱 Sessões Ativas</h2>
+                </div>
+                <div id="sessions-container" class="grid grid-cols-3">
+                    <!-- Sessions will be rendered here -->
+                </div>
+                <div id="empty-state" class="text-center" style="padding: 3rem 0; display: none;">
+                    <div style="font-size: 4rem; margin-bottom: 1rem;">📵</div>
+                    <h3 style="margin-bottom: 0.5rem;">Nenhuma sessão criada</h3>
+                    <p class="text-secondary">Clique em "Nova Sessão" para começar</p>
+                </div>
+            </div>
+
+            <!-- Conversations Section -->
+            <div class="glass-card mt-xl">
+                <div class="card-header">
+                    <h2 class="card-title">💬 Conversações entre Números</h2>
+                    <div class="flex gap-md">
+                        <button class="btn btn-primary btn-small" onclick="app.startAllConversations()">
+                            <span>🚀</span>
+                            <span>Iniciar Conversações</span>
+                        </button>
+                        <button class="btn btn-danger btn-small" onclick="app.stopAllConversations()">
+                            <span>⏸️</span>
+                            <span>Parar Todas</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="mb-md">
+                    <p class="text-secondary" style="font-size: 0.875rem;">
+                        ℹ️ Os números conectados conversarão entre si usando IA para gerar mensagens naturais, áudios e
+                        imagens.
+                    </p>
+                </div>
+
+                <div id="conversations-container" class="grid grid-cols-2">
+                    <!-- Conversations will be rendered here -->
+                </div>
+
+                <div id="conversations-empty-state" class="text-center" style="padding: 2rem 0;">
+                    <div style="font-size: 3rem; margin-bottom: 0.5rem;">💭</div>
+                    <p class="text-secondary">Nenhuma conversa ativa</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- New Session Modal -->
+    <div id="new-session-modal" class="modal-overlay" style="display: none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 class="modal-title">Nova Sessão WhatsApp</h3>
+                <button class="modal-close" onclick="app.closeNewSessionModal()">×</button>
+            </div>
+            <form id="new-session-form" onsubmit="app.createSession(event)">
+                <div class="form-group">
+                    <label class="form-label">Nome da Sessão</label>
+                    <input type="text" class="form-input" id="session-name"
+                        placeholder="Ex: Chip 1, Número Principal, etc." required>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="app.closeNewSessionModal()">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        <span>➕</span>
+                        <span>Criar Sessão</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- QR Code Modal -->
+    <div id="qr-modal" class="modal-overlay" style="display: none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 class="modal-title">Escanear QR Code</h3>
+                <button class="modal-close" onclick="app.closeQRModal()">×</button>
+            </div>
+            <div class="text-center">
+                <p class="text-secondary mb-lg">Abra o WhatsApp no seu celular e escaneie o código abaixo:</p>
+                <div id="qr-code-container" class="flex justify-center mb-lg">
+                    <!-- QR Code will be rendered here -->
+                    <div class="loading-spinner"></div>
+                </div>
+                <p class="text-tertiary" style="font-size: 0.875rem;">
+                    ℹ️ WhatsApp → Configurações → Aparelhos conectados → Conectar aparelho
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Session Details Modal -->
+    <div id="session-details-modal" class="modal-overlay" style="display: none;">
+        <div class="modal" style="max-width: 800px;">
+            <div class="modal-header">
+                <h3 class="modal-title" id="details-session-name">Detalhes da Sessão</h3>
+                <button class="modal-close" onclick="app.closeSessionDetailsModal()">×</button>
+            </div>
+
+            <div id="session-details-content">
+                <!-- Session details will be rendered here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Maturation Config Modal -->
+    <div id="maturation-config-modal" class="modal-overlay" style="display: none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 class="modal-title">Configurar Maturação</h3>
+                <button class="modal-close" onclick="app.closeMaturationConfigModal()">×</button>
+            </div>
+            <form id="maturation-config-form" onsubmit="app.startMaturation(event)">
+                <div class="form-group">
+                    <label class="form-label">Mensagens por dia</label>
+                    <input type="number" class="form-input" id="messages-per-day" value="20" min="1" max="100">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Mensagens de voz por dia</label>
+                    <input type="number" class="form-input" id="voice-per-day" value="3" min="0" max="20">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Imagens por dia</label>
+                    <input type="number" class="form-input" id="images-per-day" value="2" min="0" max="20">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Horário de início</label>
+                    <input type="number" class="form-input" id="work-hours-start" value="8" min="0" max="23">
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Horário de término</label>
+                    <input type="number" class="form-input" id="work-hours-end" value="22" min="0" max="23">
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="app.closeMaturationConfigModal()">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        <span>🚀</span>
+                        <span>Iniciar Maturação</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Add Contact Modal -->
+    <div id="add-contact-modal" class="modal-overlay" style="display: none;">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 class="modal-title">Adicionar Contato</h3>
+                <button class="modal-close" onclick="app.closeAddContactModal()">×</button>
+            </div>
+            <form id="add-contact-form" onsubmit="app.addContact(event)">
+                <div class="form-group">
+                    <label class="form-label">Número (com DDD)</label>
+                    <input type="tel" class="form-input" id="contact-number" placeholder="Ex: 11999999999" required>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Nome</label>
+                    <input type="text" class="form-input" id="contact-name" placeholder="Ex: João Silva" required>
+                </div>
+
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="app.closeAddContactModal()">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        <span>➕</span>
+                        <span>Adicionar</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- Main App Script -->
+    <script src="/js/app.js"></script>
+</body>
+
+</html>
